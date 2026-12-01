@@ -13,6 +13,9 @@
       const url = document.getElementById("zen-duplicate-prompt-url");
       if (url && args.uri) {
         url.textContent = args.uri;
+        // The block truncates long URLs to keep the frame height stable, so the
+        // full address is only reachable on hover.
+        url.setAttribute("title", args.uri);
       }
 
       // Written before the dialog closes, because the opener only sees `args`
