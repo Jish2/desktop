@@ -1,0 +1,5 @@
+interface:
+  display_name: Satori
+  short_description: Organize tabs in your running Satori browser
+policy:
+  allow_implicit_invocation: false

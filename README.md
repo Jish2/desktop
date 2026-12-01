@@ -30,6 +30,11 @@ a Firefox-based browser focused on productivity.
 - Satori Release is currently built using Firefox version `160.0`.
 - The inherited Twilight configuration remains an upstream Zen development channel.
 
+### Local tab automation
+
+The opt-in [`satori` CLI and skill](./tools/satori/README.md) organize tabs and
+Spaces in an already-running Satori instance.
+
 ### Contributing
 
 Report Satori-specific bugs on this fork's [GitHub Issues page](https://github.com/Jish2/desktop/issues/). Report reproducible upstream issues to [Zen Browser](https://github.com/zen-browser/desktop/issues/).

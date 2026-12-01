@@ -14,6 +14,11 @@ if CONFIG["MOZ_PROFILE_GENERATE"] or CONFIG["MOZ_CS_PROFILE_GENERATE"]:
         "sys/ZenPGOTraining.sys.mjs",
     ]
 
+EXTRA_JS_MODULES.zen.agent += [
+    "sys/SatoriAgentCommands.sys.mjs",
+    "sys/SatoriAgentServer.sys.mjs",
+]
+
 EXTRA_JS_MODULES.zen += [
     "modules/ZenToasts.mjs",
     "modules/ZenVerticalTabsManager.mjs",
