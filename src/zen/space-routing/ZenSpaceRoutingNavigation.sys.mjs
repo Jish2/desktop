@@ -68,6 +68,11 @@ export class ZenSpaceRoutingNavigation extends ZenUIComponent {
       return;
     }
 
+    // The CLI chooses an explicit Space for the initial load only.
+    if (win.gZenSpaceRoutingManager.takeExplicitAgentLoad(tab, uri)) {
+      return;
+    }
+
     const currentWorkspaceId = tab.getAttribute("zen-workspace-id");
     const targetWorkspaceId =
       win.gZenSpaceRoutingManager.getRedirectTargetWorkspaceId(

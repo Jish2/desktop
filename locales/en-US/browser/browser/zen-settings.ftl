@@ -255,6 +255,10 @@ zen-settings-window-media-header = Media
 zen-settings-window-drm = Play DRM-controlled content
 zen-settings-window-pip-toggle = Show picture-in-picture video controls
 zen-settings-window-pip-auto = Enable picture-in-picture when you leave a video tab
+zen-settings-window-agent-header = Local agent access
+zen-settings-window-agent-toggle = Allow agents to control { -brand-short-name }
+zen-settings-window-agent-description = Local programs with access to your profile’s agent token can read and organize tabs in regular windows. Keep this off when you don’t need it.
+
 zen-settings-window-window-header = Window
 zen-settings-window-haptic-feedback = Haptic feedback when reordering tabs
 zen-settings-window-drag-from-content = Drag the window from the top of the page

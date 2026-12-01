@@ -126,6 +126,11 @@ class ZenStartup {
         .setAttribute("orient", "vertical");
       this.isReady = true;
       this.#initialized.resolve();
+      if (!gZenWorkspaces.isPrivateWindow) {
+        ChromeUtils.importESModule(
+          "resource:///modules/zen/agent/SatoriAgentServer.sys.mjs"
+        ).SatoriAgentServer.init();
+      }
 
       setTimeout(() => {
         // Wait for the natural PlacesToolbar rebuild before invalidating, so

@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+import argparse
+import configparser
+import errno
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+
+ENDPOINT = "satori-agent.json"
+SETTING = "Settings → Advanced → Allow agents to control Satori"
+
+
+class AgentError(Exception):
+    pass
+
+
+def default_profiles():
+    roots = [
+        Path.home() / "Library/Application Support/zen",
+        Path.home() / ".zen",
+    ]
+    if os.environ.get("APPDATA"):
+        roots.append(Path(os.environ["APPDATA"]) / "zen")
+    profiles = set()
+    for root in roots:
+        config = configparser.ConfigParser(interpolation=None)
+        config.read(root / "profiles.ini", encoding="utf-8")
+        for name, section in config.items():
+            if name.startswith("Profile") and section.get("Path"):
+                profiles.add((root / section["Path"]).resolve())
+            if name.startswith("Install") and section.get("Default"):
+                profiles.add((root / section["Default"]).resolve())
+    return sorted(profiles)
+
+
+def endpoint(profile):
+    path = profile / ENDPOINT
+    with path.open(encoding="utf-8") as file:
+        info = os.fstat(file.fileno())
+        if os.name == "posix" and (
+            info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600
+        ):
+            raise AgentError(f"Unsafe permissions on {path}; turn access off and on again.")
+        data = json.loads(file.read(4096))
+    if not (
+        isinstance(data, dict)
+        and data.get("version") == 1
+        and type(data.get("pid")) is int
+        and data["pid"] > 0
+        and type(data.get("port")) is int
+        and 0 < data["port"] <= 65535
+        and isinstance(data.get("token"), str)
+        and re.fullmatch(r"[0-9a-f]{64}", data["token"])
+    ):
+        raise AgentError(f"Invalid or incompatible agent endpoint at {path}.")
+    if os.name == "posix":
+        try:
+            os.kill(data["pid"], 0)
+        except ProcessLookupError:
+            raise AgentError(f"Satori is not running for {profile}. Open it and retry.") from None
+    return data
+
+
+def running_profile(profiles):
+    # The profile lock file can outlive the process. Check who holds it.
+    if os.name != "posix" or not shutil.which("lsof"):
+        return None
+    locks = [str(p / ".parentlock") for p in profiles if (p / ".parentlock").exists()]
+    if not locks:
+        return False if profiles else None
+    try:
+        result = subprocess.run(
+            ["lsof", "-w", "-t", *locks], capture_output=True, timeout=2, check=False
+        )
+        if result.returncode in (0, 1):
+            return bool(result.stdout.strip())
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return None
+
+
+def find_endpoint(profile):
+    if profile:
+        if not profile.is_dir():
+            raise AgentError(f"Profile directory does not exist: {profile}")
+        try:
+            return endpoint(profile)
+        except FileNotFoundError:
+            profiles = [profile]
+    else:
+        profiles = default_profiles()
+        running = []
+        errors = []
+        for candidate in profiles:
+            try:
+                running.append((candidate, endpoint(candidate)))
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError, AgentError) as error:
+                errors.append(error)
+        if len(running) == 1:
+            return running[0][1]
+        if len(running) > 1:
+            paths = ", ".join(str(path) for path, _ in running)
+            raise AgentError(f"Several profiles have agent access enabled. Choose --profile: {paths}")
+        if errors and len(errors) == len(profiles):
+            raise errors[0]
+
+    active = running_profile(profiles)
+    if active is True:
+        raise AgentError(f"Agent access is off or still starting. Check {SETTING}.")
+    if active is False:
+        raise AgentError(f"Satori is not running for this profile. Open it and check {SETTING}.")
+    raise AgentError(f"No local agent endpoint found. Open Satori and check {SETTING}. For an unregistered profile, use --profile DIR.")
+
+
+def request(profile, cmd, args):
+    data = find_endpoint(profile)
+    connection = http.client.HTTPConnection("127.0.0.1", data["port"], timeout=8)
+    try:
+        connection.request(
+            "POST",
+            "/cmd",
+            json.dumps({"cmd": cmd, "args": args}).encode("utf-8"),
+            {"Authorization": f"Bearer {data['token']}", "Content-Type": "application/json"},
+        )
+        response = connection.getresponse()
+        if response.status == 401:
+            raise AgentError("Agent token does not match. Check --profile or turn access off and on again.")
+        payload = json.load(response)
+        if response.status != 200:
+            raise AgentError(payload.get("error", f"Agent request failed (HTTP {response.status})."))
+        return payload["result"]
+    except OSError as error:
+        if error.errno == errno.ECONNREFUSED:
+            raise AgentError(f"Satori's agent is not listening. Check {SETTING}.") from None
+        raise AgentError("Could not contact the local agent. List tabs before retrying a change.") from None
+    except (ValueError, KeyError, http.client.HTTPException):
+        raise AgentError("The local agent did not return a complete response. List tabs before retrying a change.") from None
+    finally:
+        connection.close()
+
+
+def days(value):
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?d", value) or not 0 < float(value[:-1]) <= 36500:
+        raise argparse.ArgumentTypeError("use a positive duration in days, such as 3d")
+    return float(value[:-1])
+
+
+def arguments(argv):
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
+                        help="output machine-readable JSON")
+    common.add_argument("--profile", type=Path, default=argparse.SUPPRESS,
+                        help="profile root from about:profiles (or SATORI_PROFILE)")
+    parser = argparse.ArgumentParser(description="Organize tabs in a running Satori browser.", parents=[common])
+    commands = parser.add_subparsers(dest="cmd", required=True)
+    help_text = {
+        "status": "check whether the local agent is available",
+        "spaces": "list Spaces",
+        "tabs": "list tabs in the current Space or a wider scope",
+        "open": "open an HTTP(S) URL in the current or specified Space",
+        "close": "close the specified tabs",
+        "focus": "activate a tab and its Space",
+        "move": "move tabs to a Space",
+        "pin": "pin a tab normally (or demote an Essential to a normal pin)",
+        "unpin": "unpin a tab",
+        "essential": "add a tab to Essentials",
+        "unessential": "remove an Essential and unpin it",
+        "dedupe": "preview or close duplicate tabs",
+        "stale": "preview or close stale tabs",
+    }
+    for name, summary in help_text.items():
+        command = commands.add_parser(name, help=summary, description=summary, parents=[common])
+        if name == "tabs":
+            scope = command.add_mutually_exclusive_group()
+            scope.add_argument("--space", metavar="NAME_OR_ID")
+            scope.add_argument("--all", action="store_true")
+        if name == "open":
+            command.add_argument("url", metavar="URL")
+            command.add_argument("--space", metavar="NAME_OR_ID")
+        if name in ("close", "move"):
+            command.add_argument("ids", nargs="+", metavar="ID")
+        if name == "move":
+            command.add_argument("space", metavar="SPACE")
+            command.add_argument("--create", action="store_true")
+        if name in ("focus", "pin", "unpin", "essential", "unessential"):
+            command.add_argument("id", metavar="ID")
+        if name in ("dedupe", "stale"):
+            command.add_argument("--close", action="store_true", help="apply the cleanup (default: preview)")
+            command.add_argument("--dry-run", dest="dryRun", action="store_true", help="preview without closing")
+        if name == "stale":
+            command.add_argument("--older", dest="days", type=days, required=True, metavar="3d")
+    args = vars(parser.parse_args(argv))
+    return args.pop("cmd"), args.pop("json", False), args.pop("profile", None), {
+        key: value for key, value in args.items() if value is not None
+    }
+
+
+def safe(value):
+    return "".join(char if char.isprintable() else " " for char in str(value or ""))
+
+
+def show_rows(rows):
+    if not rows:
+        print("  (none)")
+    for row in rows:
+        if "title" not in row:
+            active = " *" if row["activeIn"] else ""
+            print(f"{row['id']}  {safe(row['name'])}{active}")
+            continue
+        label = "Essential" if row["essential"] else safe(row["space"])
+        flags = [label]
+        if row.get("folder"):
+            flags.append(safe(row["folder"]["name"]))
+        if row["pinned"] and not row["essential"]:
+            flags.append("pinned")
+        if not row["loaded"]:
+            flags.append("unloaded")
+        if row["active"]:
+            flags.append("active")
+        print(f"{row['id']}  [{', '.join(filter(None, flags))}] {safe(row['title'])}  {safe(row['url'])}")
+
+
+def show(cmd, payload):
+    if cmd == "status":
+        print(f"Agent access is on ({payload['windows']} regular window(s), API v{payload['version']}).")
+    elif isinstance(payload, list):
+        show_rows(payload)
+    elif "wouldClose" in payload:
+        print(f"Would close {len(payload['wouldClose'])} tab(s):")
+        show_rows(payload["wouldClose"])
+    elif "closed" in payload:
+        print(f"Closed {len(payload['closed'])} tab(s):")
+        show_rows(payload["closed"])
+        if payload["notClosed"]:
+            print("Not closed (the browser may have kept these open):")
+            show_rows(payload["notClosed"])
+    elif cmd == "move":
+        print(f"Destination: {safe(payload['space']['name'])}")
+        show_rows(payload["tabs"])
+    else:
+        show_rows([payload])
+
+
+def main(argv):
+    cmd, as_json, profile, args = arguments(argv)
+    if profile is None and os.environ.get("SATORI_PROFILE"):
+        profile = Path(os.environ["SATORI_PROFILE"])
+    try:
+        result = request(profile.expanduser().resolve() if profile else None, cmd, args)
+    except (AgentError, OSError, ValueError, configparser.Error) as error:
+        if as_json:
+            print(json.dumps({"error": str(error)}))
+        else:
+            print(f"satori: {safe(error)}", file=sys.stderr)
+        return 1
+    if as_json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        show(cmd, result)
+    return int(isinstance(result, dict) and bool(result.get("notClosed")))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -19,6 +19,7 @@ const LITTLE_WINDOW_ROUTE = "little-window";
 class nsZenSpaceRoutingManager {
   #file = null;
   #loaded = null;
+  #explicitAgentLoads = new WeakMap();
   #saveFilename = "zen-space-routing.jsonlz4";
 
   static SKIP_TYPE = {
@@ -233,6 +234,19 @@ class nsZenSpaceRoutingManager {
       beforeResult.targetRoute !== win.gZenWorkspaces.activeWorkspace &&
       this.#isMostRecentBrowserWindow(win)
     );
+  }
+
+  loadExplicitAgentURL(tab, uri, triggeringPrincipal) {
+    this.#explicitAgentLoads.set(tab, uri.spec);
+    tab.linkedBrowser.loadURI(uri, { triggeringPrincipal });
+  }
+
+  takeExplicitAgentLoad(tab, uri) {
+    if (this.#explicitAgentLoads.get(tab) !== uri.spec) {
+      return false;
+    }
+    this.#explicitAgentLoads.delete(tab);
+    return true;
   }
 
   /**
