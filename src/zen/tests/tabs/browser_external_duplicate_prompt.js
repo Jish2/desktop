@@ -40,18 +40,56 @@ function promptIsOpen() {
   return gDialogBox.isOpen;
 }
 
+/**
+ * The prompt's document, once the chrome XHTML behind it has actually loaded.
+ *
+ * `gDialogBox.dialog` exists as soon as the subdialog frame is created, but the
+ * frame still holds about:blank until the XHTML arrives. Reading the document
+ * from there yields a stub whose `getElementById` finds nothing, which reads
+ * as "the prompt never rendered" further down.
+ *
+ * @returns {Promise<Document>} The loaded prompt document
+ */
 async function waitForPrompt() {
   await TestUtils.waitForCondition(promptIsOpen, "Wait for the prompt to open");
-  const dialog = gDialogBox.dialog._frame?.contentDocument;
-  Assert.ok(dialog, "The prompt has a document");
-  return dialog;
+
+  let doc;
+  await TestUtils.waitForCondition(() => {
+    doc = gDialogBox.dialog?._frame?.contentDocument;
+    return doc?.documentElement?.localName === "window" && promptDialog(doc);
+  }, "Wait for the prompt document to load");
+  return doc;
 }
 
-function clickPromptButton(dialog, dlgtype) {
-  const button = dialog.getElementById("zenDuplicatePromptDialog").getButton(
-    dlgtype
-  );
-  Assert.ok(button && !button.hidden, `The ${dlgtype} button is shown`);
+/**
+ * The `<dialog>` that owns the prompt's buttons.
+ *
+ * `#zenDuplicatePromptDialog` is on the `<window>` element; the `<dialog>` is
+ * its unnamed child, so it is found by element name rather than by id.
+ *
+ * @param {Document} doc - The document returned by waitForPrompt
+ * @returns {Element|null} The dialog element
+ */
+function promptDialog(doc) {
+  return doc.querySelector("dialog");
+}
+
+/**
+ * @param {Document} doc - The document returned by waitForPrompt
+ * @param {string} dlgtype - "accept", "extra1" or "cancel"
+ * @returns {Element} The button that answers with that choice
+ */
+function getPromptButton(doc, dlgtype) {
+  const dlg = promptDialog(doc);
+  Assert.ok(dlg, "The prompt document has a dialog");
+  const button = dlg.getButton(dlgtype);
+  Assert.ok(button, `The prompt has a ${dlgtype} button`);
+  return button;
+}
+
+function clickPromptButton(doc, dlgtype) {
+  const button = getPromptButton(doc, dlgtype);
+  Assert.ok(!button.hidden, `The ${dlgtype} button is shown`);
   button.click();
 }
 
@@ -92,20 +130,31 @@ add_task(async function test_prompt_appears_for_a_duplicate() {
     try {
       await BrowserTestUtils.switchTab(gBrowser, existing);
 
+      // Counted here rather than assumed: the test starts on a blank tab, so
+      // the absolute number of tabs is not the test's business.
+      const tabCount = gBrowser.tabs.length;
       const { decision, openedInNewTab } = await offerExternalLink(
         FRAGMENT_URL
       );
       Assert.ok(decision.handled, "The prompt took the link");
 
       const dialog = await waitForPrompt();
+      const urlElement = dialog.getElementById("zen-duplicate-prompt-url");
       await TestUtils.waitForCondition(
-        () => dialog.getElementById("zen-duplicate-prompt-url")?.textContent,
+        () => urlElement?.textContent,
         "The prompt shows the URL"
       );
+      Assert.equal(
+        urlElement.textContent,
+        FRAGMENT_URL,
+        "The prompt shows the URL that was handed to it"
+      );
+      Assert.ok(
+        urlElement.getBoundingClientRect().height > 0,
+        "The URL is laid out, not merely in the DOM"
+      );
 
-      const acceptButton = dialog
-        .getElementById("zenDuplicatePromptDialog")
-        .getButton("accept");
+      const acceptButton = getPromptButton(dialog, "accept");
       Assert.ok(
         acceptButton.hasAttribute("default"),
         "Go to existing tab is the default button, so Enter picks it"
@@ -115,6 +164,10 @@ add_task(async function test_prompt_appears_for_a_duplicate() {
         "none",
         "Go to existing tab is visible"
       );
+      Assert.ok(
+        acceptButton.getBoundingClientRect().height > 0,
+        "Go to existing tab is laid out"
+      );
 
       clickPromptButton(dialog, "cancel");
       await waitForPromptClosed();
@@ -122,7 +175,7 @@ add_task(async function test_prompt_appears_for_a_duplicate() {
         !openedInNewTab(),
         "Cancelling drops the link instead of opening a tab"
       );
-      Assert.equal(gBrowser.tabs.length, 2, "No tab was created");
+      Assert.equal(gBrowser.tabs.length, tabCount, "No tab was created");
     } finally {
       await BrowserTestUtils.removeTab(existing);
     }
