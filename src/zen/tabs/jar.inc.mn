@@ -5,6 +5,7 @@
         content/browser/zen-components/ZenDuplicateTabsManager.mjs               (../../zen/tabs/ZenDuplicateTabsManager.mjs)
 *       content/browser/zen-components/windows/zen-duplicate-prompt.xhtml       (../../zen/tabs/zen-duplicate-prompt.inc.xhtml)
         content/browser/zen-components/windows/zen-duplicate-prompt.js          (../../zen/tabs/zen-duplicate-prompt.js)
+        content/browser/zen-styles/zen-duplicate-prompt.css                    (../../zen/tabs/zen-duplicate-prompt.css)
         content/browser/zen-components/ZenPinnedTabManager.mjs                  (../../zen/tabs/ZenPinnedTabManager.mjs)
         content/browser/zen-components/ZenEssentialsPromo.mjs                   (../../zen/tabs/ZenEssentialsPromo.mjs)
 *       content/browser/zen-styles/zen-tabs.css                                 (../../zen/tabs/zen-tabs.css)

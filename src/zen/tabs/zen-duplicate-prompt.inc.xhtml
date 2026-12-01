@@ -18,6 +18,7 @@
   xmlns:html="http://www.w3.org/1999/xhtml"
   xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
   id="zenDuplicatePromptDialog"
+  width="520"
 >
   <dialog
     buttons="accept,extra1,cancel"
@@ -37,21 +38,23 @@
         href="chrome://browser/content/zen-styles/zen-theme.css"
         type="text/css"
       />
+      <html:link
+        rel="stylesheet"
+        href="chrome://browser/content/zen-styles/zen-duplicate-prompt.css"
+        type="text/css"
+      />
       <html:link rel="localization" href="browser/zen-duplicate-prompt.ftl" />
     </linkset>
 
     <script src="chrome://browser/content/zen-components/windows/zen-duplicate-prompt.js"></script>
 
-    <vbox style="padding-inline: 12px; max-width: 34em;">
-      <html:h2
-        data-l10n-id="zen-duplicate-prompt-title"
-        style="margin: 0 0 12px;"
-      ></html:h2>
-      <description data-l10n-id="zen-duplicate-prompt-description" />
+    <vbox id="zen-duplicate-prompt-body">
+      <html:h2 id="zen-duplicate-prompt-title" data-l10n-id="zen-duplicate-prompt-title"></html:h2>
       <description
-        id="zen-duplicate-prompt-url"
-        style="margin-top: 8px; opacity: 0.7;"
+        id="zen-duplicate-prompt-description"
+        data-l10n-id="zen-duplicate-prompt-description"
       />
+      <description id="zen-duplicate-prompt-url" />
     </vbox>
   </dialog>
 </window>
