@@ -1,17 +1,19 @@
 diff --git a/browser/components/BrowserContentHandler.sys.mjs b/browser/components/BrowserContentHandler.sys.mjs
-index f20c90621a73fed5cee4410ec4af6762d07448ba..e947f5abf60c018d572cc7c9b459744206539a28 100644
+index f20c90621a..53f7b48483 100644
 --- a/browser/components/BrowserContentHandler.sys.mjs
 +++ b/browser/components/BrowserContentHandler.sys.mjs
-@@ -27,6 +27,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+@@ -27,6 +27,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
    ShellService: "moz-src:///browser/components/shell/ShellService.sys.mjs",
    SpecialMessageActions:
      "resource://messaging-system/lib/SpecialMessageActions.sys.mjs",
 +  gZenSpaceRoutingManager:
 +    "resource:///modules/zen/spacerouting/ZenSpaceRoutingManager.sys.mjs",
++  gZenExternalDuplicatePrompt:
++    "resource:///modules/zen/ZenExternalDuplicatePrompt.sys.mjs",
  });
  
  /**
-@@ -672,6 +674,61 @@ nsBrowserContentHandler.prototype = {
+@@ -672,6 +676,61 @@ nsBrowserContentHandler.prototype = {
        }
      }
  
@@ -73,7 +75,7 @@ index f20c90621a73fed5cee4410ec4af6762d07448ba..e947f5abf60c018d572cc7c9b4597442
      var searchParam = cmdLine.handleFlagWithParam("search", false);
      if (searchParam) {
        doSearch(searchParam, cmdLine);
-@@ -743,6 +800,8 @@ nsBrowserContentHandler.prototype = {
+@@ -743,6 +802,8 @@ nsBrowserContentHandler.prototype = {
        "  --url-background <url> Open <url> in a background tab.\n" +
        "  --data <data-URL>  Open a data: URL.\n" +
        "  --private-window [<url>] Open <url> in a new private window.\n";
@@ -82,7 +84,7 @@ index f20c90621a73fed5cee4410ec4af6762d07448ba..e947f5abf60c018d572cc7c9b4597442
      if (AppConstants.platform == "win") {
        info += "  --preferences      Open Options dialog.\n";
      } else {
-@@ -1331,13 +1390,38 @@ function handURIToExistingBrowser(
+@@ -1331,13 +1392,53 @@ function handURIToExistingBrowser(
    });
  
    if (navWin) {
@@ -97,9 +99,24 @@ index f20c90621a73fed5cee4410ec4af6762d07448ba..e947f5abf60c018d572cc7c9b4597442
 +    ) {
 +      return;
 +    }
-+    openInWindow(
-+      lazy.gZenSpaceRoutingManager.getWindowForExternalUri(uri, navWin)
++    let targetWin = lazy.gZenSpaceRoutingManager.getWindowForExternalUri(
++      uri,
++      navWin
 +    );
++    if (
++      !forcePrivate &&
++      !forceAllowDataURI &&
++      lazy.gZenExternalDuplicatePrompt.maybePrompt(
++        uri,
++        targetWin,
++        triggeringPrincipal,
++        () => openInWindow(targetWin),
++        location
++      ).handled
++    ) {
++      return;
++    }
++    openInWindow(targetWin);
      return;
    }
  
@@ -122,7 +139,7 @@ index f20c90621a73fed5cee4410ec4af6762d07448ba..e947f5abf60c018d572cc7c9b4597442
    if (pending) {
      // Note that we cannot make this function async as some callers rely on
      // catching exceptions it can throw in some cases and some of those callers
-@@ -1771,6 +1855,7 @@ nsDefaultCommandLineHandler.prototype = {
+@@ -1771,6 +1872,7 @@ nsDefaultCommandLineHandler.prototype = {
            ({ where }) => where == Ci.nsIBrowserDOMWindow.OPEN_DEFAULTWINDOW
          ).length <= 1;
        let windowURLs = [];
@@ -130,7 +147,7 @@ index f20c90621a73fed5cee4410ec4af6762d07448ba..e947f5abf60c018d572cc7c9b4597442
        for (let { uri, principal, where } of urls) {
          if (
            shouldOpenInExistingWindow ||
-@@ -1786,6 +1871,10 @@ nsDefaultCommandLineHandler.prototype = {
+@@ -1786,6 +1888,10 @@ nsDefaultCommandLineHandler.prototype = {
              }
            }
          }
@@ -141,7 +158,7 @@ index f20c90621a73fed5cee4410ec4af6762d07448ba..e947f5abf60c018d572cc7c9b4597442
          windowURLs.push(uri.spec);
        }
  
-@@ -1793,6 +1882,17 @@ nsDefaultCommandLineHandler.prototype = {
+@@ -1793,6 +1899,17 @@ nsDefaultCommandLineHandler.prototype = {
        if (windowURLs.length) {
          openBrowserWindow(cmdLine, lazy.gSystemPrincipal, windowURLs);
        }

@@ -1,0 +1,57 @@
+#filter substitution
+<?xml version="1.0"?>
+
+# -*- Mode: HTML -*-
+#
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+<!DOCTYPE window>
+
+<!--
+  Shown when a link from another application targets a page a tab in this
+  window already shows. Accept is deliberately "go to that tab": Enter should
+  not open a second copy of something that is already open.
+-->
+<window
+  xmlns:html="http://www.w3.org/1999/xhtml"
+  xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+  id="zenDuplicatePromptDialog"
+>
+  <dialog
+    buttons="accept,extra1,cancel"
+    buttonidaccept="zen-duplicate-prompt-existing"
+    buttonidextra1="zen-duplicate-prompt-new-tab"
+    buttonidcancel="zen-duplicate-prompt-cancel"
+    defaultButton="accept"
+  >
+    <linkset>
+      <html:link
+        rel="stylesheet"
+        href="chrome://global/skin/global.css"
+        type="text/css"
+      />
+      <html:link
+        rel="stylesheet"
+        href="chrome://browser/content/zen-styles/zen-theme.css"
+        type="text/css"
+      />
+      <html:link rel="localization" href="browser/zen-duplicate-prompt.ftl" />
+    </linkset>
+
+    <script src="chrome://browser/content/zen-components/windows/zen-duplicate-prompt.js"></script>
+
+    <vbox style="padding-inline: 12px; max-width: 34em;">
+      <html:h2
+        data-l10n-id="zen-duplicate-prompt-title"
+        style="margin: 0 0 12px;"
+      ></html:h2>
+      <description data-l10n-id="zen-duplicate-prompt-description" />
+      <description
+        id="zen-duplicate-prompt-url"
+        style="margin-top: 8px; opacity: 0.7;"
+      />
+    </vbox>
+  </dialog>
+</window>

@@ -22,6 +22,8 @@ tags = [
 
 ["browser_duplicate_tabs.js"]
 
+["browser_external_duplicate_prompt.js"]
+
 ["browser_essential_unread_dot.js"]
 
 ["browser_issue_14534.js"]

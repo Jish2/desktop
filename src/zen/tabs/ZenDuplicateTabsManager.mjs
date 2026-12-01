@@ -69,17 +69,12 @@ class nsZenDuplicateTabsManager extends nsZenDOMOperatedFeature {
       return;
     }
 
-    const selectedContextId = selectedTab.userContextId;
-    const selectedWorkspaceId =
-      selectedTab.getAttribute("zen-workspace-id") ??
-      gZenWorkspaces.activeWorkspace;
-    const matchingTabs = tabs.filter(
-      tab =>
-        this.#isEligibleTab(tab) &&
-        tab.userContextId === selectedContextId &&
-        this.#isInSelectedWorkspace(tab, selectedWorkspaceId) &&
-        this.#getComparableURL(tab) === selectedURL
-    );
+    const matchingTabs = this.findTabsForURL(selectedURL, {
+      userContextId: selectedTab.userContextId,
+      workspaceId:
+        selectedTab.getAttribute("zen-workspace-id") ??
+        gZenWorkspaces.activeWorkspace,
+    });
 
     if (matchingTabs.length < 2) {
       return;
@@ -90,6 +85,47 @@ class nsZenDuplicateTabsManager extends nsZenDOMOperatedFeature {
     }
     const duplicateCount = matchingTabs.length.toString();
     selectedTab.setAttribute("zen-duplicate-count", duplicateCount);
+  }
+
+  /**
+   * Every tab in this window that a URI with the given identity would
+   * duplicate: same comparable URL, same container, same space.
+   *
+   * Shared with the external-link prompt so that what it offers to switch to
+   * is exactly what the tab ring marks.
+   *
+   * @param {string} url - A comparable URL, as #getComparableURL returns
+   * @param {object} identity
+   * @param {number} identity.userContextId - The container the URI opens in
+   * @param {string} [identity.workspaceId] - The space the URI opens in
+   * @returns {Element[]} The matching tabs, in tab-strip order
+   */
+  findTabsForURL(url, { userContextId, workspaceId }) {
+    const comparable = this.#stripFragment(url);
+    if (!comparable) {
+      return [];
+    }
+    return gZenWorkspaces.allStoredTabs.filter(
+      tab =>
+        this.#isEligibleTab(tab) &&
+        tab.userContextId === userContextId &&
+        this.#isInSelectedWorkspace(tab, workspaceId) &&
+        this.#getComparableURL(tab) === comparable
+    );
+  }
+
+  /**
+   * The single tab a URI duplicates, or null when there is none to offer.
+   *
+   * @param {string} url - The URL about to be opened, fragment included
+   * @param {object} identity
+   * @param {number} identity.userContextId - The container the URI opens in
+   * @param {string} [identity.workspaceId] - The space the URI opens in
+   * @returns {Element|null} The tab to offer instead of opening a new one
+   */
+  findDuplicateForURI(url, { userContextId, workspaceId }) {
+    const [tab] = this.findTabsForURL(url, { userContextId, workspaceId });
+    return tab ?? null;
   }
 
   #isEligibleTab(tab) {
@@ -117,6 +153,10 @@ class nsZenDuplicateTabsManager extends nsZenDOMOperatedFeature {
       url = this.#getPendingTabURL(tab);
     }
 
+    return this.#stripFragment(url);
+  }
+
+  #stripFragment(url) {
     return url?.split("#", 1)[0] || null;
   }
 
